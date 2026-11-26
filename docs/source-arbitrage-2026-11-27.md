@@ -6,7 +6,11 @@ change. RbitPort contains no game files or title assets.
 
 ## RbitPort result
 
-- Current commit: `93b834c` (`refactor: split large test modules for repository policy`).
+- Public snapshot commit: `0ad30d5` (`init: publish RbitPort source and audit results`).
+- The snapshot contains the implementation from the local development commits
+  `13e22f7` and `93b834c`; its history starts at this sanitized publication
+  commit. The earlier local history remains on the unpushed
+  `local/pre-publication-history` branch.
 - `13e22f7` integrates five fixes from Hyphenn main `52ac4ec`: return dynamic
   descriptor slots to their owning heap, hold aliased textures during copies,
   recover pipeline workers after a panic, recover from stale shader-cache
@@ -22,7 +26,7 @@ change. RbitPort contains no game files or title assets.
 
 | Project | Fetched head | Review and action |
 | --- | --- | --- |
-| Hyphenn (`fxceless/victory-fork`) | `52ac4ec` | Its five compatible GPU safety fixes are in RbitPort commit `13e22f7`. RbitPort is 17 commits ahead of this source head and has no commits to pull from it. |
+| Hyphenn (`fxceless/victory-fork`) | `52ac4ec` | Its five compatible GPU safety fixes are in the RbitPort source tree. Before publication, the local development line was 17 commits ahead of this source head. |
 | AnyXboxX | `37d4686` | The update carries a broad, independently evolved Victory tree plus AnyXbox runtime and Linux/Proton integration. It is not a focused patch set for RbitPort. No code was copied in this review. |
 | VIctory upstream | `63bcca4` | The upstream tree has many changes across shader translation, GPU memory, and runtime architecture. Recent individual patches did not apply cleanly to RbitPort; bulk merging would risk breaking existing behavior. No upstream code was copied in this review. |
 | XCL | `8b957bec` | Its D3D12.X recompiler and startup shader preparation are a separate runtime. The changes are useful as behavioral references, but are not directly mergeable into RbitPort. |
