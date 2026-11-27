@@ -94,14 +94,40 @@ enum Command {
     },
     /// Prepare, map and bind a title executable; with --execute, run it.
     Run {
-        exe: PathBuf,
+        /// Executable to bind/run (legacy form: `victory run <exe>`).
+        #[arg(value_name = "EXE", required_unless_present = "game_dir", conflicts_with = "game_dir")]
+        exe: Option<PathBuf>,
+        /// Game package directory containing game_scarlett_master.exe.
+        #[arg(long, value_name = "DIR", required_unless_present = "exe")]
+        game_dir: Option<PathBuf>,
+        /// Apply the RbitPort-supported Windows/NVIDIA tuned profile.
+        #[arg(long, value_enum, default_value_t = LaunchProfile::WindowsNvidia)]
+        profile: LaunchProfile,
+        /// Prefer fresh host windows and buffers for visual quality (trades frame rate).
+        #[arg(long)]
+        quality: bool,
+        /// Write one FPS/frame-time/draw sample per second to the user's RbitPort cache.
+        #[arg(long)]
+        frametime_dump: bool,
+        /// Translate shaders discovered in the game's top-level .rpf archives before launch.
+        #[arg(long)]
+        warm: bool,
+        /// Translate shaders from shaders.rpf, the title executable and its shader DLLs.
+        #[arg(long)]
+        precompile: bool,
+        /// Enable batched card-buffer rehashing.
+        #[arg(long)]
+        batch_card_rehash: bool,
+        /// Hold the virtual controller's A button for up to 150 seconds.
+        #[arg(long)]
+        auto_a: bool,
         /// What unimplemented imports do when called.
         #[arg(long, value_enum, default_value_t = Unimplemented::Trap)]
         unimplemented: Unimplemented,
         /// Disable host pass-through (everything must be implemented by us).
         #[arg(long)]
         strict: bool,
-        /// Actually start the title. Without it, stop after binding.
+        /// Actually start a title passed as a positional executable; --game-dir starts automatically.
         #[arg(long)]
         execute: bool,
         /// The console model the title sees (device type, memory).
@@ -128,14 +154,40 @@ enum Console {
     SeriesS,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum LaunchProfile {
+    WindowsNvidia,
+    Defaults,
+}
+
 fn main() -> Result<()> {
-    victory_core::logging::init("info");
     // The audio recorder `run` starts for `VICTORY_AUDIO_CAPTURE`.
     #[cfg(all(windows, feature = "diagnostics"))]
     if victory_hle::modules::audio::capture::child() {
+        victory_core::logging::init("info");
         return Ok(());
     }
     let cli = Cli::parse();
+    if let Command::Run {
+        game_dir: Some(game_dir),
+        profile,
+        quality,
+        frametime_dump,
+        batch_card_rehash,
+        auto_a,
+        ..
+    } = &cli.command
+    {
+        apply_launch_environment(
+            game_dir,
+            *profile,
+            *quality,
+            *frametime_dump,
+            *batch_card_rehash,
+            *auto_a,
+        )?;
+    }
+    victory_core::logging::init("info");
     match cli.command {
         Command::Inspect {
             file,
@@ -176,14 +228,116 @@ fn main() -> Result<()> {
         }
         Command::Run {
             exe,
+            game_dir,
             unimplemented,
             strict,
             execute,
             console,
+            profile: _,
+            quality: _,
+            frametime_dump: _,
+            warm,
+            precompile,
+            batch_card_rehash: _,
+            auto_a: _,
             title_args: _,
-        } => run::run(&exe, unimplemented, strict, execute, console),
+        } => {
+            if let Some(game_dir) = game_dir {
+                let exe = game_dir.join("game_scarlett_master.exe");
+                anyhow::ensure!(exe.is_file(), "game executable not found: {}", exe.display());
+                if warm {
+                    let archives = std::fs::read_dir(&game_dir)?
+                        .filter_map(std::result::Result::ok)
+                        .map(|entry| entry.path())
+                        .filter(|path| {
+                            path.is_file()
+                                && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("rpf"))
+                        })
+                        .collect::<Vec<_>>();
+                    anyhow::ensure!(!archives.is_empty(), "no top-level .rpf archives found in {}", game_dir.display());
+                    println!("Warming shader translations from {} game archives...", archives.len());
+                    translate::warm(archives, std::path::Path::new("all"), None)?;
+                }
+                if precompile {
+                    let inputs = [
+                        game_dir.join("shaders.rpf"),
+                        exe.clone(),
+                        game_dir.join("XboxBvhBuilder.dll"),
+                        game_dir.join("amd_fidelityfx_upscaler_xbox.dll"),
+                    ];
+                    for input in &inputs {
+                        anyhow::ensure!(input.is_file(), "--precompile input is missing: {}", input.display());
+                    }
+                    println!("Pretranslating shader containers from the game executable, shaders.rpf and shader DLLs...");
+                    translate::warm(inputs.into(), std::path::Path::new("all"), None)?;
+                }
+                run::run(&exe, unimplemented, strict, true, console)
+            } else if let Some(exe) = exe {
+                run::run(&exe, unimplemented, strict, execute, console)
+            } else {
+                anyhow::bail!("pass an executable or --game-dir")
+            }
+        }
         Command::Config => show_config(),
     }
+}
+
+fn apply_launch_environment(
+    game_dir: &std::path::Path,
+    profile: LaunchProfile,
+    quality: bool,
+    frametime_dump: bool,
+    batch_card_rehash: bool,
+    auto_a: bool,
+) -> Result<()> {
+    use std::ffi::OsString;
+
+    let cfg = victory_core::Config::load()?;
+    let mut settings: Vec<(String, OsString)> = vec![("VICTORY_GAME_DIR".into(), game_dir.as_os_str().to_owned())];
+    if matches!(profile, LaunchProfile::WindowsNvidia) {
+        settings.extend([
+            ("VICTORY_TEXTURE_NO_WAIT", "1"),
+            ("VICTORY_RELAY", "2"),
+            ("VICTORY_WIDE_BACK", "1"),
+            ("VICTORY_CARD_REHASH_RUNS", "1"),
+            ("VICTORY_JOIN_COPIES", "1"),
+            ("VICTORY_INDIRECT_WINDOW", "1"),
+            ("VICTORY_D3D12_DRED", "light"),
+            ("VICTORY_WAVE_WIDE_ONLY", "369cbe906ea72764,2cc4c197ee29e291"),
+            ("VICTORY_CARD_BUFFERS_MIN_KB", "64"),
+            ("VICTORY_CARD_BUFFERS_MB", "1536"),
+            ("VICTORY_CARD_WINDOWS_MB", "1024"),
+            ("VICTORY_CARD_RESERVE_BUDGETS", "1"),
+            ("VICTORY_JOIN_PARTS", "8"),
+            ("VICTORY_PIPELINE_WORKERS", "3"),
+            ("VICTORY_SYNC_BESIDE", "1"),
+            ("VICTORY_OVERLAY", "1"),
+        ].into_iter().map(|(name, value)| (name.into(), value.into())));
+    }
+    if quality {
+        settings.extend([
+            ("VICTORY_CARD_WINDOWS_MB", "0"),
+            ("VICTORY_CARD_BUFFERS_MB", "1024"),
+            ("VICTORY_TEXTURE_STAGE_MB", "192"),
+        ].into_iter().map(|(name, value)| (name.into(), value.into())));
+    }
+    if batch_card_rehash {
+        settings.push(("VICTORY_CARD_REHASH_RUNS".into(), "1".into()));
+    }
+    if frametime_dump {
+        settings.push(("VICTORY_FRAMETIME_DUMP".into(), "1".into()));
+        settings.push(("VICTORY_FRAMETIME_DUMP_PATH".into(), cfg.cache_dir.join("frametime.csv").into_os_string()));
+    }
+    if auto_a {
+        settings.push(("VICTORY_AUTO_A".into(), "150".into()));
+    }
+    // This runs immediately after CLI parsing, before logging, the GPU runtime,
+    // or any worker threads are initialized.
+    for (name, value) in settings {
+        // SAFETY: main applies the complete environment before starting threads.
+        unsafe { std::env::set_var(name, value) };
+    }
+    Ok(())
 }
 
 fn show_config() -> Result<()> {

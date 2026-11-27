@@ -37,6 +37,8 @@ mod drvwatch;
 #[cfg(windows)]
 mod fpsbox;
 #[cfg(windows)]
+mod frametime_dump;
+#[cfg(windows)]
 mod overlay;
 #[cfg(windows)]
 #[allow(dead_code)]

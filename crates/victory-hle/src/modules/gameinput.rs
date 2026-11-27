@@ -13,7 +13,7 @@ use std::ffi::c_void;
 use std::ops::Deref;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
@@ -131,11 +131,15 @@ fn fallback(keys: &[KeyState], mouse: Mouse) -> PadState {
         }
     };
     let held = |vk: u8| f32::from(u8::from(keys.iter().any(|k| k.virtual_key == vk)));
-    PadState {
-        buttons: FALLBACK_BUTTONS
+    let mut buttons = FALLBACK_BUTTONS
             .iter()
             .filter(|(vk, _)| on(*vk) != 0.0)
-            .fold(0, |all, (_, bit)| all | bit),
+            .fold(0, |all, (_, bit)| all | bit);
+    if auto_a_active() {
+        buttons |= A;
+    }
+    PadState {
+        buttons,
         left_trigger: on(b'Z').max(held(VK_LSHIFT)).max(f32::from(u8::from(mouse.right))),
         right_trigger: on(b'C').max(held(VK_SPACE)).max(f32::from(u8::from(mouse.left))),
         left_x: on(b'D') - on(b'A'),
@@ -143,6 +147,18 @@ fn fallback(keys: &[KeyState], mouse: Mouse) -> PadState {
         right_x: (on(b'L') - on(b'J') + mouse.x).clamp(-1.0, 1.0),
         right_y: (on(b'I') - on(b'K') + mouse.y).clamp(-1.0, 1.0),
     }
+}
+
+/// `VICTORY_AUTO_A=<seconds>` holds virtual gamepad A briefly through startup screens.
+fn auto_a_active() -> bool {
+    static SECONDS: OnceLock<Option<u64>> = OnceLock::new();
+    let Some(seconds) = *SECONDS.get_or_init(|| {
+        std::env::var("VICTORY_AUTO_A").ok().and_then(|value| value.trim().parse::<u64>().ok())
+    }) else {
+        return false;
+    };
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed() < Duration::from_secs(seconds)
 }
 
 #[repr(C)]
@@ -1155,6 +1171,9 @@ mod host {
             self.empty_until[slot] = None;
             #[allow(unused_mut)]
             let mut pad = convert(&state.Gamepad);
+            if slot == 0 && auto_a_active() {
+                pad.buttons |= A;
+            }
             // The scripted keys (`VICTORY_KEYS`) also press the first
             // pad's buttons, by the stand-in pad's table: with a real pad
             // connected the stand-in is not there, and a title that listens

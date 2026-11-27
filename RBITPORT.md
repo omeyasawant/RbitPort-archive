@@ -67,6 +67,24 @@ DXIL validator crashed one shader test; setting `VICTORY_DXIL` to the pinned
 local validator made it pass. These checks do not verify a fresh game launch
 or guarantee correct rendering on a particular GPU.
 
+## RbitPort launch options
+
+The release CLI accepts the AnyXbox-style game-directory flags:
+
+```powershell
+.\target\release\victory.exe run --game-dir "X:\GAMES\GTA6" --profile windows-nvidia --frametime-dump --warm --precompile --batch-card-rehash --quality --auto-a
+```
+
+`windows-nvidia` applies the Windows/NVIDIA settings RbitPort currently
+implements, plus parallel descriptor sync and the metrics overlay. `--warm`
+translates shader containers found in top-level `.rpf` archives. `--precompile`
+translates containers found in `shaders.rpf`, the game executable and the two
+shader DLLs into RbitPort's shader cache; it does not prebuild game-specific
+host pipelines. `--frametime-dump` writes one row per second to
+`%LOCALAPPDATA%\victory\cache\frametime.csv` (or the configured cache folder).
+`--quality` uses fresher buffer/window copies and trades frame rate for visual
+quality. `--auto-a` holds virtual controller A for up to 150 seconds.
+
 ## Historical runtime observations
 
 These observations are from separate runs on 2026-11-26 and are not a controlled
