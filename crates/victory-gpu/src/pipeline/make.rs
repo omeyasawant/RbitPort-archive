@@ -437,6 +437,7 @@ fn workers() -> bool {
             .and_then(|value| value.trim().parse().ok());
         let processors = std::thread::available_parallelism().map_or(2, |n| n.get());
         let workers = worker_count(asked, processors);
+        crate::overlay::set_pipeline_workers(workers);
         tracing::info!(workers, "pipeline workers");
         for i in 0..workers {
             let spawned = std::thread::Builder::new()

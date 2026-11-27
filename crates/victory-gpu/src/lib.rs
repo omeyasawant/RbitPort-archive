@@ -21,6 +21,8 @@ mod backreads;
 mod capture;
 #[cfg(windows)]
 mod cardmeter;
+#[cfg(windows)]
+mod cpucores;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod renderdoc;
 #[cfg(all(windows, feature = "diagnostics"))]
@@ -34,6 +36,11 @@ pub mod device;
 mod drvwatch;
 #[cfg(windows)]
 mod fpsbox;
+#[cfg(windows)]
+mod overlay;
+#[cfg(windows)]
+#[allow(dead_code)]
+mod pixels;
 #[cfg(windows)]
 mod stats;
 #[cfg(windows)]

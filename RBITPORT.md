@@ -32,6 +32,18 @@ current upstream heads and merge decisions.
   former defaults. RbitPort now honors AnyXbox's
   `VICTORY_PIPELINE_WORKERS` override; the shared profile uses three pipeline
   workers while the existing default is retained for other profiles.
+- The shared profile also reserves its configured VRAM budgets for translated
+  title buffers and windows, and runs descriptor synchronization beside
+  submission preparation. The latter is RbitPort's targeted response to
+  earlier traces where CPU descriptor work dominated frame time. Treat both as
+  test candidates until a repeatable RbitPort gameplay comparison confirms a
+  gain on this machine.
+- A default-on click-through performance overlay reports per-logical-core CPU
+  load, overall CPU/GPU load, process and system RAM, VRAM use/budget, FPS,
+  frame time, draws, a rolling 30-second FPS range/average, pipeline workers,
+  and queued pipelines. Press F10 with the game focused to hide/show it;
+  `VICTORY_OVERLAY=0` disables it. RbitPort-specific pool slots are marked
+  unavailable when that pool does not exist in this implementation.
 - The NVIDIA Wave32 and heap-scan experiments remain opt-in. Earlier local
   measurements did not establish a repeatable FPS gain, so neither is a default
   recommendation.
@@ -70,7 +82,7 @@ benchmark:
   total frame time was essentially unchanged. The scene and draw count were not
   identical, so this did not establish a performance win.
 
-No new game launch was performed for the 2026-11-27 source update. The local
+No controlled RbitPort gameplay comparison was performed for the 2026-11-27 update. The local
 candidate guest executable is unsigned and its provenance could not be
 established, so it was not run through the emulator. Raw diagnostic logs are
 kept out of the public snapshot because they contain an Xbox user identifier;

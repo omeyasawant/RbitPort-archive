@@ -48,6 +48,11 @@ if ($Profile -eq 'AnyXboxShared') {
         VICTORY_CARD_BUFFERS_MIN_KB = '64'
         VICTORY_CARD_BUFFERS_MB = '1536'
         VICTORY_CARD_WINDOWS_MB = '1024'
+        VICTORY_CARD_RESERVE_BUDGETS = '1'
+        # Descriptor record mirroring was the measured CPU-side frame cost;
+        # overlap it with submission preparation on RbitPort's worker.
+        VICTORY_SYNC_BESIDE = '1'
+        VICTORY_OVERLAY = '1'
         VICTORY_JOIN_PARTS = '8'
         # AnyXbox's tuned profile uses three pipeline compilers on 24+ logical
         # CPUs; RbitPort now consumes this same control.
@@ -56,7 +61,8 @@ if ($Profile -eq 'AnyXboxShared') {
     foreach ($name in $settings.Keys) {
         Set-Item -Path "Env:$name" -Value $settings[$name]
     }
-    Write-Host 'Applied the 13 AnyXbox settings currently supported by RbitPort.'
+    Write-Host 'Applied 16 AnyXbox/RbitPort profile settings, including VRAM reservation and parallel descriptor sync.'
+    Write-Host 'RbitPort metrics overlay is enabled by default; press F10 while the game is foreground to hide/show it.'
     Write-Host 'The remaining AnyXbox settings have no matching RbitPort implementation; see docs/source-arbitrage-2026-11-27.md.'
 }
 

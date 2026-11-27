@@ -261,6 +261,27 @@ fn card_room_kept_on() -> bool {
     *ON.get_or_init(|| std::env::var_os("VICTORY_CARD_ROOM_FOR_BUFFERS").is_none_or(|v| v != "0"))
 }
 
+/// Reserve the configured card-buffer and window budgets from texture
+/// residency when using the AnyXbox-style tuned profile.
+fn reserve_card_budgets() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_CARD_RESERVE_BUDGETS").is_some_and(|v| v == "1"))
+}
+
+fn reservation_limits(buffers: u64, explicit_buffers: bool, windows: u64, reserve: bool) -> (u64, u64) {
+    const SEEN: u64 = 1 << 30;
+    if reserve {
+        (if explicit_buffers { buffers } else { buffers.min(SEEN) }, windows)
+    } else {
+        (buffers.min(SEEN), 0)
+    }
+}
+
+fn remaining_card_room(buffers: u64, used: u64, refused: u64, windows: u64, window_used: u64) -> u64 {
+    buffers.saturating_sub(used.saturating_add(refused))
+        .saturating_add(windows.saturating_sub(window_used))
+}
+
 /// Title buffers big enough for a copy in the card's memory that were
 /// turned down for want of room, since the start, and their bytes: their
 /// copies stay in the PC's memory for as long as the title keeps the
@@ -274,7 +295,19 @@ pub(crate) fn card_room_kept() -> u64 {
     if !card_room_kept_on() || !cards() {
         return 0;
     }
-    card_limits().1.saturating_sub(CARD_BYTES[0].load(Ordering::Relaxed) + CARD_REFUSED[1].load(Ordering::Relaxed))
+    let (buffers, windows) = reservation_limits(
+        card_limits().1,
+        std::env::var("VICTORY_CARD_BUFFERS_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).is_some(),
+        window_card_most(),
+        reserve_card_budgets(),
+    );
+    remaining_card_room(
+        buffers,
+        CARD_BYTES[0].load(Ordering::Relaxed),
+        CARD_REFUSED[1].load(Ordering::Relaxed),
+        windows,
+        WINDOW_CARD_BYTES.load(Ordering::Relaxed),
+    )
 }
 
 /// The copies in the card's memory.
@@ -533,7 +566,7 @@ fn window_card_room(size: u64, how: &str) -> bool {
         }
     };
     if let Some([budget, used, ..]) = host.video_memory()
-        && used + size > budget / 10 * 8
+        && used.saturating_add(size) > window_usage_limit(budget, reserve_card_budgets() && card_room_kept_on())
     {
         say(1, "no room on the card for");
         return false;
@@ -545,6 +578,10 @@ fn window_card_room(size: u64, how: &str) -> bool {
     }
     say(0, how);
     true
+}
+
+fn window_usage_limit(budget: u64, reserved: bool) -> u64 {
+    if reserved { budget / 100 * 97 } else { budget / 10 * 8 }
 }
 
 /// The copies in the card's memory whose CPU side changed since they were
@@ -5086,4 +5123,30 @@ pub(crate) fn near(va: u64) -> String {
         ));
     }
     text
+}
+
+#[cfg(test)]
+mod reservation_tests {
+    use super::{remaining_card_room, reservation_limits, window_usage_limit};
+
+    const MIB: u64 = 1 << 20;
+
+    #[test]
+    fn explicit_profile_budgets_are_reserved_for_buffers_and_windows() {
+        assert_eq!(reservation_limits(1536 * MIB, true, 1024 * MIB, true), (1536 * MIB, 1024 * MIB));
+        assert_eq!(reservation_limits(2048 * MIB, false, 1024 * MIB, true), (1024 * MIB, 1024 * MIB));
+        assert_eq!(reservation_limits(1536 * MIB, true, 1024 * MIB, false), (1024 * MIB, 0));
+    }
+
+    #[test]
+    fn only_unallocated_reservation_is_kept_for_textures() {
+        assert_eq!(remaining_card_room(1536, 512, 128, 1024, 256), 1664);
+        assert_eq!(remaining_card_room(100, 120, 30, 0, 0), 0);
+    }
+
+    #[test]
+    fn reserved_windows_can_use_more_of_the_reported_budget() {
+        assert_eq!(window_usage_limit(10_000, false), 8_000);
+        assert_eq!(window_usage_limit(10_000, true), 9_700);
+    }
 }
