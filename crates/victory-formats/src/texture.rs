@@ -68,7 +68,7 @@ impl Swizzle {
         matches!(self.0, 1 | 5 | 9 | 17 | 21 | 25)
     }
 
-    fn display(self) -> bool {
+    pub(crate) fn display(self) -> bool {
         matches!(self.0, 2 | 6 | 10 | 18 | 22 | 26)
     }
 
@@ -176,7 +176,7 @@ pub struct Layout {
     pub mips: Vec<Mip>,
     /// Byte offsets inside a block of each element coordinate bit, per
     /// axis; empty for linear and unsupported modes.
-    pattern: [Vec<u32>; 3],
+    pub(crate) pattern: [Vec<u32>; 3],
 }
 
 /// Micro tile (256 bytes) patterns by log2 of the element size: for each
@@ -257,7 +257,7 @@ const MAX_MIPS: u32 = 16;
 const MAX_EXTENT: u32 = 1 << 14;
 
 /// 256-byte micro tile dimensions by log2 element size, 2D and 3D.
-const BLOCK_256_2D: [[u32; 2]; 5] = [[16, 16], [16, 8], [8, 8], [8, 4], [4, 4]];
+pub(crate) const BLOCK_256_2D: [[u32; 2]; 5] = [[16, 16], [16, 8], [8, 8], [8, 4], [4, 4]];
 const BLOCK_256_3D: [[u32; 3]; 5] = [[8, 4, 8], [4, 4, 8], [4, 4, 4], [4, 2, 4], [2, 2, 4]];
 const BLOCK_1K_3D: [[u32; 3]; 5] = [[16, 8, 8], [8, 8, 8], [8, 8, 4], [8, 4, 4], [4, 4, 4]];
 
@@ -521,7 +521,7 @@ impl Layout {
 
     /// The slice and the depth inside it for `z` (an array slice or a 3D
     /// depth slice).
-    fn split(&self, z: u32) -> (u32, u32) {
+    pub(crate) fn split(&self, z: u32) -> (u32, u32) {
         if self.thick {
             (z / self.block[2], z % self.block[2])
         } else {
@@ -557,7 +557,7 @@ impl Layout {
 
     /// The part of an address that depends on the row (and depth in a
     /// thick block).
-    fn row(&self, m: &Mip, y: u32, z: u32) -> u64 {
+    pub(crate) fn row(&self, m: &Mip, y: u32, z: u32) -> u64 {
         let [bw, bh, _] = self.block;
         let log2 = self.alignment.trailing_zeros();
         // In the tail the pattern of the shifted position gives the mip's
@@ -568,7 +568,7 @@ impl Layout {
     }
 
     /// The part of an address that depends on the column.
-    fn column(&self, m: &Mip, x: u32) -> u64 {
+    pub(crate) fn column(&self, m: &Mip, x: u32) -> u64 {
         let bw = self.block[0];
         let x = x + m.tail.map_or(0, |t| t.x);
         (u64::from(x / bw) << self.alignment.trailing_zeros())
@@ -594,7 +594,7 @@ impl Layout {
         row_pitch: usize,
         depth_pitch: usize,
     ) -> Result<(), Error> {
-        self.walk::<true>(tiled, linear, mip, slice, row_pitch, depth_pitch)
+        crate::detile::detile(self, tiled, mip, slice, linear, row_pitch, depth_pitch)
     }
 
     /// The reverse of [`Layout::detile`]: linear rows into tiled memory.
@@ -607,149 +607,9 @@ impl Layout {
         row_pitch: usize,
         depth_pitch: usize,
     ) -> Result<(), Error> {
-        self.walk::<false>(linear, tiled, mip, slice, row_pitch, depth_pitch)
+        crate::detile::tile(self, tiled, mip, slice, linear, row_pitch, depth_pitch)
     }
 
-    /// Copies contiguous runs in one direction between the two layouts.
-    #[allow(clippy::too_many_arguments)]
-    fn walk<const DETILE: bool>(
-        &self,
-        src: &[u8],
-        dst: &mut [u8],
-        mip: u32,
-        slice: u32,
-        row_pitch: usize,
-        depth_pitch: usize,
-    ) -> Result<(), Error> {
-        let m = self.mips.get(mip as usize).ok_or(Error::Invalid)?;
-        let depth = m.depth;
-        let first = if self.desc.dimension == Dimension::Tex3d {
-            if slice != 0 {
-                return Err(Error::Invalid);
-            }
-            0
-        } else {
-            slice
-        };
-        if first >= self.slices {
-            return Err(Error::Invalid);
-        }
-        if !self.addressable() {
-            return Err(Error::Unsupported);
-        }
-        let n = self.desc.element_bytes as usize;
-        let bytes = m.width as usize * n;
-        let need = (depth as usize - 1)
-            .checked_mul(depth_pitch)
-            .zip((m.height as usize - 1).checked_mul(row_pitch))
-            .and_then(|(depth_offset, row_offset)| depth_offset.checked_add(row_offset))
-            .and_then(|offset| offset.checked_add(bytes))
-            .ok_or(Error::TooSmall)?;
-        let (tiled_len, linear_len) = if DETILE {
-            (src.len(), dst.len())
-        } else {
-            (dst.len(), src.len())
-        };
-        if tiled_len < self.size as usize || linear_len < need || row_pitch < bytes {
-            return Err(Error::TooSmall);
-        }
-        let linear = self.desc.swizzle == Swizzle::LINEAR;
-        // The row and depth contribute one common base to every column, so
-        // the same contiguous runs repeat on every row, including mip tails.
-        let mut runs = Vec::new();
-        if !linear {
-            let mut first_linear = 0;
-            let mut first_tiled = self.column(m, 0) as usize;
-            for x in 1..m.width {
-                let offset = self.column(m, x) as usize;
-                let at = x as usize * n;
-                if offset != first_tiled + (at - first_linear) {
-                    runs.push((first_tiled, first_linear, at - first_linear));
-                    first_tiled = offset;
-                    first_linear = at;
-                }
-            }
-            runs.push((first_tiled, first_linear, bytes - first_linear));
-        }
-        // A mip can end partway through the last run. Check the other runs
-        // once so each row can copy them as fixed-size chunks.
-        let (body, last) = runs.split_at(runs.len().saturating_sub(1));
-        let chunk_size = body.first().map(|run| run.2).filter(|&size| {
-            body.iter()
-                .all(|&(offset, _, len)| len == size && offset.is_multiple_of(size))
-        });
-        for z in 0..depth {
-            let (s, inner) = self.split(first + z);
-            let base = u64::from(s) * self.slice_size + m.offset;
-            for y in 0..m.height {
-                let linear_row = z as usize * depth_pitch + y as usize * row_pitch;
-                if linear {
-                    let tiled_row = base + u64::from(y) * u64::from(m.pitch) * n as u64;
-                    copy_run::<DETILE>(src, dst, tiled_row as usize, linear_row, bytes);
-                } else {
-                    let tiled_row = (base + self.row(m, y, inner)) as usize;
-                    match chunk_size {
-                        Some(8) if tiled_row.is_multiple_of(8) => {
-                            copy_runs::<8, DETILE>(src, dst, body, tiled_row, linear_row)
-                        }
-                        Some(16) if tiled_row.is_multiple_of(16) => {
-                            copy_runs::<16, DETILE>(src, dst, body, tiled_row, linear_row)
-                        }
-                        Some(32) if tiled_row.is_multiple_of(32) => {
-                            copy_runs::<32, DETILE>(src, dst, body, tiled_row, linear_row)
-                        }
-                        _ => copy_runs::<0, DETILE>(src, dst, body, tiled_row, linear_row),
-                    }
-                    copy_runs::<0, DETILE>(src, dst, last, tiled_row, linear_row);
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-fn copy_run<const DETILE: bool>(
-    src: &[u8],
-    dst: &mut [u8],
-    tiled: usize,
-    linear: usize,
-    len: usize,
-) {
-    let (from, to) = if DETILE {
-        (tiled, linear)
-    } else {
-        (linear, tiled)
-    };
-    dst[to..][..len].copy_from_slice(&src[from..][..len]);
-}
-
-/// A row of equal runs is contiguous in linear memory. Treat it as a
-/// slice of arrays so only the tiled chunk needs a bounds check per copy.
-/// Use the byte ranges for irregular runs and the last run of each row.
-fn copy_runs<const N: usize, const DETILE: bool>(
-    src: &[u8],
-    dst: &mut [u8],
-    runs: &[(usize, usize, usize)],
-    tiled_row: usize,
-    linear_row: usize,
-) {
-    if N == 0 {
-        for &(tiled, linear, len) in runs {
-            copy_run::<DETILE>(src, dst, tiled_row + tiled, linear_row + linear, len);
-        }
-    } else if DETILE {
-        let tiled = src.as_chunks::<N>().0;
-        let linear = dst[linear_row..][..runs.len() * N].as_chunks_mut::<N>().0;
-        for (out, &(offset, ..)) in linear.iter_mut().zip(runs) {
-            *out = tiled[(tiled_row + offset) / N];
-        }
-    } else {
-        let tiled = dst.as_chunks_mut::<N>().0;
-        let linear = src[linear_row..][..runs.len() * N].as_chunks::<N>().0;
-        for (input, &(offset, ..)) in linear.iter().zip(runs) {
-            tiled[(tiled_row + offset) / N] = *input;
-        }
-    }
 }
 
 /// What a DXGI format stores per element: bytes, texels per element side
@@ -1055,6 +915,100 @@ mod tests {
                 assert_eq!(retiled, expected_tiled, "{swizzle:?} {n}");
             }
         }
+    }
+
+    #[test]
+    fn parallel_simd_detile_and_tile_match_the_portable_path() {
+        // More than the detiler's 2 MiB parallel threshold, with a partial
+        // right/bottom micro-tile and padded output rows.
+        let layout = Layout::new(&desc(1027, 515, 1, 4, Swizzle::SW_64KB_D)).unwrap();
+        let tiled: Vec<_> = (0..layout.size)
+            .map(|i| (i.wrapping_mul(0x9e37_79b9) >> 24) as u8)
+            .collect();
+        let mip = layout.mips[0];
+        let active = mip.width as usize * 4;
+        let pitch = active + 7;
+        let len = pitch * mip.height as usize;
+        let mut optimized = vec![0xcc; len];
+        let mut portable = optimized.clone();
+        layout.detile(&tiled, 0, 0, &mut optimized, pitch, len).unwrap();
+        crate::detile::detile_portable(&layout, &tiled, 0, 0, &mut portable, pitch, len).unwrap();
+        assert_eq!(optimized, portable);
+
+        let mut optimized_tiled = vec![0x55; layout.size as usize];
+        let mut portable_tiled = optimized_tiled.clone();
+        layout
+            .tile(&mut optimized_tiled, 0, 0, &optimized, pitch, len)
+            .unwrap();
+        crate::detile::tile_portable(
+            &layout,
+            &mut portable_tiled,
+            0,
+            0,
+            &optimized,
+            pitch,
+            len,
+        )
+        .unwrap();
+        assert_eq!(optimized_tiled, portable_tiled);
+    }
+
+    /// Manual release-mode comparison against coordinate-by-coordinate
+    /// `Layout::offset` detiling. Run with
+    /// `cargo test --release -p victory-formats --locked -- --ignored --nocapture bench_cpu_tiled_detile`.
+    #[test]
+    #[ignore = "manual CPU throughput comparison"]
+    fn bench_cpu_tiled_detile() {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        let layout = Layout::new(&Desc {
+            block: 4,
+            ..desc(2048, 2048, 1, 16, Swizzle::SW_64KB_D)
+        })
+        .unwrap();
+        let mip = layout.mips[0];
+        let active = mip.width as usize * 16;
+        let pitch = active + 7;
+        let depth_pitch = pitch * mip.height as usize;
+        let tiled: Vec<_> = (0..layout.size)
+            .map(|i| (i.wrapping_mul(0x9e37_79b9) >> 24) as u8)
+            .collect();
+        let mut optimized = vec![0xcc; depth_pitch];
+
+        let scalar = || {
+            let mut out = vec![0xcc; depth_pitch];
+            for y in 0..mip.height {
+                for x in 0..mip.width {
+                    let src = layout.offset(0, x, y, 0).unwrap() as usize;
+                    let dst = y as usize * pitch + x as usize * 16;
+                    out[dst..dst + 16].copy_from_slice(&tiled[src..src + 16]);
+                }
+            }
+            out
+        };
+        let expected = scalar();
+        layout.detile(&tiled, 0, 0, &mut optimized, pitch, depth_pitch).unwrap();
+        assert_eq!(optimized, expected);
+
+        let iterations = 5;
+        let start = Instant::now();
+        for _ in 0..iterations {
+            layout.detile(&tiled, 0, 0, &mut optimized, pitch, depth_pitch).unwrap();
+            black_box(&optimized);
+        }
+        let fast = start.elapsed();
+        let start = Instant::now();
+        for _ in 0..iterations {
+            black_box(scalar());
+        }
+        let reference = start.elapsed();
+        println!(
+            "2K BC7 detile: optimized {:.2} ms, scalar offset reference {:.2} ms, speedup {:.2}x",
+            fast.as_secs_f64() * 1000.0 / iterations as f64,
+            reference.as_secs_f64() * 1000.0 / iterations as f64,
+            reference.as_secs_f64() / fast.as_secs_f64()
+        );
     }
 
     /// Hand-checked: in a 64 KiB `D` block of 4-byte elements, x bits go to

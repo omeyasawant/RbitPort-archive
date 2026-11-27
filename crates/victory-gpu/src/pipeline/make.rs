@@ -418,12 +418,26 @@ fn next() -> Arc<Pending> {
     }
 }
 
-/// Starts the workers (half the logical processors, 2 to 8) on first use.
+/// Worker count follows AnyXbox's `VICTORY_PIPELINE_WORKERS` setting when it
+/// is provided. Without it, retain RbitPort's established half-CPU default.
+fn worker_count(asked: Option<usize>, processors: usize) -> usize {
+    asked.map_or_else(
+        || (processors / 2).clamp(2, 8),
+        |count| count.clamp(1, 64),
+    )
+}
+
+/// Starts the workers on first use.
 fn workers() -> bool {
     static RUNNING: OnceLock<bool> = OnceLock::new();
     *RUNNING.get_or_init(|| {
         let mut running = false;
-        let workers = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(2, 8));
+        let asked = std::env::var("VICTORY_PIPELINE_WORKERS")
+            .ok()
+            .and_then(|value| value.trim().parse().ok());
+        let processors = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let workers = worker_count(asked, processors);
+        tracing::info!(workers, "pipeline workers");
         for i in 0..workers {
             let spawned = std::thread::Builder::new()
                 .name(format!("victory-pipelines-{i}"))
@@ -474,6 +488,16 @@ fn drained() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pipeline_worker_count_keeps_the_rbitport_default_and_honors_anyxbox_override() {
+        assert_eq!(worker_count(None, 1), 2);
+        assert_eq!(worker_count(None, 16), 8);
+        assert_eq!(worker_count(None, 64), 8);
+        assert_eq!(worker_count(Some(3), 32), 3);
+        assert_eq!(worker_count(Some(0), 32), 1);
+        assert_eq!(worker_count(Some(100), 32), 64);
+    }
 
     #[test]
     fn a_panicking_pipeline_is_refused_and_the_worker_continues() {

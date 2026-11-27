@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('RbitPort', 'AnyXboxShared')]
-    [string]$Profile = 'RbitPort',
+    [string]$Profile = 'AnyXboxShared',
     [string]$GameDir,
     [ValidateRange(0.0, 4.0)]
     [double]$MouseScale = 1.0
@@ -42,16 +42,21 @@ if ($Profile -eq 'AnyXboxShared') {
         VICTORY_JOIN_COPIES = '1'
         VICTORY_INDIRECT_WINDOW = '1'
         VICTORY_D3D12_DRED = 'light'
-        VICTORY_WAVE_WIDE_ONLY = '6f225b641c5b0708,5dc3b25986622949,369cbe906ea72764,2cc4c197ee29e291'
+        # Hyphenn's latest water tests found that the first two hashes turn
+        # wave-wide lowering into black/grey water. Keep only the other two.
+        VICTORY_WAVE_WIDE_ONLY = '369cbe906ea72764,2cc4c197ee29e291'
         VICTORY_CARD_BUFFERS_MIN_KB = '64'
         VICTORY_CARD_BUFFERS_MB = '1536'
         VICTORY_CARD_WINDOWS_MB = '1024'
         VICTORY_JOIN_PARTS = '8'
+        # AnyXbox's tuned profile uses three pipeline compilers on 24+ logical
+        # CPUs; RbitPort now consumes this same control.
+        VICTORY_PIPELINE_WORKERS = '3'
     }
     foreach ($name in $settings.Keys) {
         Set-Item -Path "Env:$name" -Value $settings[$name]
     }
-    Write-Host 'Applied the 12 AnyXbox settings currently supported by RbitPort.'
+    Write-Host 'Applied the 13 AnyXbox settings currently supported by RbitPort.'
     Write-Host 'The remaining AnyXbox settings have no matching RbitPort implementation; see docs/source-arbitrage-2026-11-27.md.'
 }
 

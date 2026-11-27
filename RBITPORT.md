@@ -19,29 +19,41 @@ current upstream heads and merge decisions.
   intact after card memory becomes available and avoids repeatedly promoting
   textures that already have their own backoff. A regression test covers the
   unmapped, partial-upload, and recheck paths.
+- Vice-Tay's CPU texture detiler now uses runtime-detected AVX2/SSE2 micro-tile
+  transposes and a small persistent worker pool for large copies. The portable
+  path remains available on other CPUs. This targets CPU time spent converting
+  streamed textures; it has not been measured in a live game run.
 - AnyXboxX's mouse-as-gamepad support is integrated into the fallback input:
   click the game window to capture, move the camera with the mouse, use the
   right button to aim and the left button to fire; F9 releases capture. Space
   and Left Shift provide accelerator and brake/reverse on the keyboard.
-- The opt-in `AnyXboxShared` launcher profile sets only AnyXbox base variables
-  that RbitPort implements. It does not apply AnyXbox's measured worker-pool
-  sizes, because RbitPort uses a different GPU submission path.
+- The launcher's default `AnyXboxShared` profile sets the AnyXbox base variables
+  that RbitPort implements. Choose `-Profile RbitPort` to retain RbitPort's
+  former defaults. RbitPort now honors AnyXbox's
+  `VICTORY_PIPELINE_WORKERS` override; the shared profile uses three pipeline
+  workers while the existing default is retained for other profiles.
 - The NVIDIA Wave32 and heap-scan experiments remain opt-in. Earlier local
   measurements did not establish a repeatable FPS gain, so neither is a default
   recommendation.
+- Hyphenn's latest ray-tracing structure builder was reviewed but not ported:
+  its report shows ray-traced shadows working at roughly 0.2–3 FPS, with
+  unresolved stability problems. That is not a suitable default for RbitPort's
+  performance goal.
 
 ## Automated verification
 
-After the Hyphenn fixes and test-module refactor, this command completed
-successfully on 2026-11-27:
+After the Hyphenn fixes and the AnyXbox pipeline worker override, this command
+completed successfully on 2026-11-27 with the pinned DXIL validator:
 
 ```powershell
 cargo test --workspace --locked -- --test-threads=1
 ```
 
-The repository's source-size policy also passes. These results verify the
-workspace tests; they do not verify a fresh game launch or guarantee correct
-rendering on a particular GPU.
+The workspace run passed 242 tests, ignored four, and passed all 9 xtask tests.
+The pinned release build also completed. Windows' automatically selected SDK
+DXIL validator crashed one shader test; setting `VICTORY_DXIL` to the pinned
+local validator made it pass. These checks do not verify a fresh game launch
+or guarantee correct rendering on a particular GPU.
 
 ## Historical runtime observations
 

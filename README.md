@@ -44,7 +44,8 @@ settings that do not map to RbitPort's GPU path, are listed in
 - **[Vice-Tay](https://github.com/TaynanGT/Vice-Tay)** by TaynanGT and its
   contributors is another GPL-3.0-or-later VIctory fork. RbitPort carries a
   focused texture retry fix from Vice-Tay commit `8cbd5cb`, originally adapted
-  there from DoubleGhosty/cool_fox commit `ebf9299d`; see the source audit.
+  there from DoubleGhosty/cool_fox commit `ebf9299d`, and the CPU texture
+  detiler from Vice-Tay commit `447dbb1`; see the source audit.
 - Mouse aiming and the Space/Left Shift vehicle trigger keys are adapted from
   [AnyXboxX](https://github.com/LooperSalty/AnyXboxX)'s GPL-3.0-or-later
   embedded VIctory change in commit `401953e`.
