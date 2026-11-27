@@ -27,6 +27,10 @@ The Windows build and launch steps for a user-supplied Xbox Series title are
 in [`docs/running-rbitport.md`](docs/running-rbitport.md). The repository does
 not distribute game files or explain how to obtain them.
 
+The AnyXbox shared settings and features ported to RbitPort, together with the
+settings that do not map to RbitPort's GPU path, are listed in
+[`docs/source-arbitrage-2026-11-27.md`](docs/source-arbitrage-2026-11-27.md).
+
 ## Credits
 
 - **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and its
@@ -41,6 +45,9 @@ not distribute game files or explain how to obtain them.
   contributors is another GPL-3.0-or-later VIctory fork. RbitPort carries a
   focused texture retry fix from Vice-Tay commit `8cbd5cb`, originally adapted
   there from DoubleGhosty/cool_fox commit `ebf9299d`; see the source audit.
+- Mouse aiming and the Space/Left Shift vehicle trigger keys are adapted from
+  [AnyXboxX](https://github.com/LooperSalty/AnyXboxX)'s GPL-3.0-or-later
+  embedded VIctory change in commit `401953e`.
 - The guard over every view of a memory page is code by **myokex**
   ([victory-amd](https://github.com/myokex/victory-amd), commit `c6dc4d8`), which
   adapts pull request #115 here by Spexivus, its correction by joroyt and a part of

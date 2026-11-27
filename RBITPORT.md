@@ -19,6 +19,13 @@ current upstream heads and merge decisions.
   intact after card memory becomes available and avoids repeatedly promoting
   textures that already have their own backoff. A regression test covers the
   unmapped, partial-upload, and recheck paths.
+- AnyXboxX's mouse-as-gamepad support is integrated into the fallback input:
+  click the game window to capture, move the camera with the mouse, use the
+  right button to aim and the left button to fire; F9 releases capture. Space
+  and Left Shift provide accelerator and brake/reverse on the keyboard.
+- The opt-in `AnyXboxShared` launcher profile sets only AnyXbox base variables
+  that RbitPort implements. It does not apply AnyXbox's measured worker-pool
+  sizes, because RbitPort uses a different GPU submission path.
 - The NVIDIA Wave32 and heap-scan experiments remain opt-in. Earlier local
   measurements did not establish a repeatable FPS gain, so neither is a default
   recommendation.

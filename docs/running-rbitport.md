@@ -34,6 +34,18 @@ Launch the executable from the sibling `GTA6` folder:
 & '.\target\release\victory.exe' run '..\GTA6\game_scarlett_master.exe' --execute
 ```
 
+To try the opt-in AnyXbox base settings that RbitPort supports, run its
+launcher instead:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\scripts\Launch-RbitPort.ps1' -Profile AnyXboxShared
+```
+
+That profile applies the 12 shared settings listed in the source audit. It
+does not apply AnyXbox's CPU worker-pool sizes or change the output resolution.
+The launcher checks the executable's SHA-256 and asks for confirmation before
+building and starting RbitPort.
+
 If your RbitPort checkout is elsewhere, keep the same sibling layout or
 replace the relative executable path with the full path to your own build.
 Run from a normal, non-administrator PowerShell window so Windows uses the
