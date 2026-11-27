@@ -9,7 +9,7 @@ RbitPort contains no game files or title assets.
 | Project | Fetched head | Review |
 | --- | --- | --- |
 | RbitPort | `4f46181` public baseline; branch contains `18478c5`, `abeacc8`, and this integration | Texture retry, mouse input, vehicle trigger keys, AnyXbox settings, and optimized CPU texture conversion are integrated. |
-| AnyXboxX | `b62053f` | Mouse aiming and vehicle keys were previously ported. Twelve of its 26 Windows NVIDIA base variables are recognized by RbitPort and exposed through `AnyXboxShared`. The two water shaders Hyphenn identified as broken under wave-wide lowering are excluded from that profile. |
+| AnyXboxX | `b62053f` | Mouse aiming and vehicle keys were previously ported. Thirteen of its 26 Windows NVIDIA base variables are recognized by RbitPort and exposed through `AnyXboxShared`. The two water shaders Hyphenn identified as broken under wave-wide lowering are excluded from that profile. |
 | Vice-Tay | `41cfc5e` | Texture retry fix `8cbd5cb` and AVX2/SSE2 micro-tile detiler `447dbb1` are ported. Other changes include broad GPU, frame-generation, loader, and platform work that does not transfer as a safe isolated patch. |
 | VIctory | `63bcca4` | Recent shader, memory, pipeline, and shadow changes were reviewed. Their code paths have diverged in RbitPort; no small patch was verified as both applicable and safe to transplant in this pass. |
 | Hyphenn | `9a9091d` | The five previously recorded GPU safety fixes remain integrated. Its latest ray-structure builder makes traced shadows visible, but its report measures 0.2–3 FPS and notes stability failures, so it was not ported into the performance profile. |
