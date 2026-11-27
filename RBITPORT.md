@@ -14,6 +14,11 @@ current upstream heads and merge decisions.
 - RbitPort also contains opt-in shader and GPU diagnostics, including BVH
   builder checks and ray-dispatch counters. These help locate missing work but
   do not themselves improve frame rate or prove that ray tracing is correct.
+- A texture-queue fix from Vice-Tay clears a stale card-space hold whenever
+  the same texture write is rescheduled for a retry. This keeps retry deadlines
+  intact after card memory becomes available and avoids repeatedly promoting
+  textures that already have their own backoff. A regression test covers the
+  unmapped, partial-upload, and recheck paths.
 - The NVIDIA Wave32 and heap-scan experiments remain opt-in. Earlier local
   measurements did not establish a repeatable FPS gain, so neither is a default
   recommendation.

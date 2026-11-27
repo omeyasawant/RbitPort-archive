@@ -21,6 +21,12 @@ drop-in compatible, so their changes are evaluated individually before porting.
 Automated tests do not guarantee that a particular title boots or renders
 correctly on every system.
 
+## Running RbitPort
+
+The Windows build and launch steps for a user-supplied Xbox Series title are
+in [`docs/running-rbitport.md`](docs/running-rbitport.md). The repository does
+not distribute game files or explain how to obtain them.
+
 ## Credits
 
 - **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and its
@@ -31,6 +37,10 @@ correctly on every system.
 - **[XCL](https://github.com/ivall/xcl)** by ivall and its contributors
   (GPL-2.0-only) was used as a reference for how the same title behaves under
   another layer. Fixes inspired by it were written anew in VIctory's code.
+- **[Vice-Tay](https://github.com/TaynanGT/Vice-Tay)** by TaynanGT and its
+  contributors is another GPL-3.0-or-later VIctory fork. RbitPort carries a
+  focused texture retry fix from Vice-Tay commit `8cbd5cb`, originally adapted
+  there from DoubleGhosty/cool_fox commit `ebf9299d`; see the source audit.
 - The guard over every view of a memory page is code by **myokex**
   ([victory-amd](https://github.com/myokex/victory-amd), commit `c6dc4d8`), which
   adapts pull request #115 here by Spexivus, its correction by joroyt and a part of

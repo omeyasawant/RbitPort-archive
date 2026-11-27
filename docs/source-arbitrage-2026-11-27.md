@@ -1,56 +1,55 @@
 # RbitPort source audit — 2026-11-27
 
-This note records a fresh fetch and compatibility review of the local source
-projects. A fetched remote branch is not the same thing as a merged or tested
-change. RbitPort contains no game files or title assets.
+This audit compares the current local source heads and records which changes
+were ported. A fetched commit is not the same as an integrated or tested fix.
+RbitPort contains no game files or title assets.
 
-## RbitPort result
+## Source heads
 
-- Public snapshot commit: `0ad30d5` (`init: publish RbitPort source and audit results`).
-- The snapshot contains the implementation from the local development commits
-  `13e22f7` and `93b834c`; its history starts at this sanitized publication
-  commit. The earlier local history remains on the unpushed
-  `local/pre-publication-history` branch.
-- `13e22f7` integrates five fixes from Hyphenn main `52ac4ec`: return dynamic
-  descriptor slots to their owning heap, hold aliased textures during copies,
-  recover pipeline workers after a panic, recover from stale shader-cache
-  staging files, and release split-submission descriptor-table slots.
-- The workspace suite passed after these changes:
-  `cargo test --workspace --locked -- --test-threads=1`.
-- Test modules were moved out of two oversized Rust files so the existing
-  repository file-size policy passes. The policy itself was not relaxed.
-- This verifies compilation and automated tests. It does not establish game
-  boot, scene rendering, stable frame rate, or a performance gain.
-
-## Fetched source heads and decisions
-
-| Project | Fetched head | Review and action |
+| Project | Fetched head | Review |
 | --- | --- | --- |
-| Hyphenn (`fxceless/victory-fork`) | `52ac4ec` | Its five compatible GPU safety fixes are in the RbitPort source tree. Before publication, the local development line was 17 commits ahead of this source head. |
-| AnyXboxX | `37d4686` | The update carries a broad, independently evolved Victory tree plus AnyXbox runtime and Linux/Proton integration. It is not a focused patch set for RbitPort. No code was copied in this review. |
-| VIctory upstream | `63bcca4` | The upstream tree has many changes across shader translation, GPU memory, and runtime architecture. Recent individual patches did not apply cleanly to RbitPort; bulk merging would risk breaking existing behavior. No upstream code was copied in this review. |
-| XCL | `8b957bec` | Its D3D12.X recompiler and startup shader preparation are a separate runtime. The changes are useful as behavioral references, but are not directly mergeable into RbitPort. |
-| Belobug AMD | `4f62c2a` | Its ambient-sky lighting is an approximation with different rendering assumptions; it was not ported without a scene-level comparison. |
-| Zettrox (`ztrx`) | unavailable | Fetch failed because `https://github.com/Zettrox/ztrx.git` returned “repository not found.” Its current online state could not be verified. |
+| RbitPort | `4f46181` | Sanitized public baseline. Existing working-tree launch and monitor scripts are local-only. |
+| AnyXboxX | `b62053f` | Fast-forwarded local clone. Its embedded VIctory tree has substantial divergence from RbitPort, including launcher, input, profiling, and GPU overlay work. The recent worker-pool measurements and CPU telemetry are tied to AnyXbox's base and are not drop-in changes to RbitPort's different submission/landing code. No unreviewed AnyXbox runtime code was copied. |
+| Vice-Tay | `cc9ed86` | Current fetched head. Its texture queue shares the retry/hold model used by RbitPort. Commit `8cbd5cb` fixes a stale card-space hold when a texture write is rescheduled and adds a regression test for all three retry paths. That focused change is ported here. |
+| Hyphenn | `52ac4ec` | The five GPU safety fixes already recorded in `RBITPORT.md` remain integrated. |
 
-The latest AnyXboxX README describes 15–20 FPS on a Linux/Proton test system
-with an RX 9070 XT. That is a project-reported result for its own build and
-hardware, not a RbitPort benchmark. See the
-[AnyXboxX README](https://github.com/LooperSalty/AnyXboxX/blob/main/README.md).
+## Ported behavior
 
-Several local clones contain uncommitted launcher or diagnostic files. Their
-remote refs were fetched, but those working trees were left intact rather than
-reset or overwritten. Clean main checkouts of AnyXboxX, Hyphenn's audit clone,
-and Belobug AMD were fast-forwarded to their fetched main branches.
+When card memory is full, a texture slot is held until room returns. If the
+same write is meanwhile rescheduled because its memory is unmapped, only
+partially available, or needs a later content recheck, the old hold must be
+removed. Otherwise the later room notification can promote that slot to due
+immediately and erase its retry schedule. RbitPort now clears the matching
+hold for each of those three reschedule paths. The regression test exercises
+those paths and verifies the retry deadlines survive a card-room notification.
 
-## Live launch status
+The change is about texture upload scheduling. It may reduce stale or missing
+textures in affected cases; it does not change shader translation, lighting,
+ray tracing, or frame-rate defaults. A controlled game comparison is needed to
+measure any visual or performance effect.
 
-No game launch was performed for this audit. The local guest executable is
-unsigned and its provenance could not be established, so running it through the
-emulator would not be a safe way to validate the new merge. A successful
-workspace test is not a substitute for a launch test with a trusted, lawfully
-obtained game executable.
+## Deliberately not bulk-merged
 
-Raw local frame logs are not part of the public results snapshot: they include
-an Xbox user identifier. The aggregate test and compatibility findings above
-are retained; the local diagnostic files remain in the private working copy.
+The AnyXboxX, Vice-Tay, and RbitPort trees differ across many GPU, HLE, and
+runtime files. AnyXboxX's per-core overlay and measured worker-pool defaults
+are useful diagnostics and tuning in its own launcher/runtime; RbitPort's
+landing path is implemented differently, so those settings cannot be copied
+as though they controlled the same workers. Other rendering and input changes
+require a focused source review and a regression case before porting. Whole-tree
+replacement would discard RbitPort-specific GPU fixes and diagnostics.
+
+## Validation limits
+
+The focused texture-queue regression and the full RbitPort workspace suite
+passed for this change, with `VICTORY_DXIL` and the DXC runtime directory set.
+The initial run without that runtime configuration failed in unrelated shader
+tests; those tests passed after the environment was corrected. The checks
+validate queue behavior and compilation, not a fresh game launch, image
+quality, ray-traced lighting, or FPS. The user's report that AnyXboxX and
+Vice-Tay produced better graphics is recorded as an observation; without
+matching scenes, settings, and captures it is not a controlled benchmark.
+
+## Sources
+
+- Vice-Tay, GPL-3.0-or-later: [commit `8cbd5cb`](https://github.com/TaynanGT/Vice-Tay/commit/8cbd5cb2a15dc9f7e3edf630239c224bb9263f6c), adapting the texture retry change from [DoubleGhosty/cool_fox commit `ebf9299d`](https://github.com/DoubleGhosty/cool_fox/commit/ebf9299d).
+- AnyXboxX, GPL-3.0-or-later: [commit `f9b8d43`](https://github.com/LooperSalty/AnyXboxX/commit/f9b8d43) documents its large-CPU worker-pool tuning; that independent setting was reviewed and not copied into RbitPort.
